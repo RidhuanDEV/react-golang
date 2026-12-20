@@ -1,0 +1,24 @@
+# Demo routing: every alert is emailed to Mailpit (http://localhost:8025).
+# For production replace the receiver with your on-call channel
+# (email_configs to a real SMTP, slack_configs, pagerduty_configs, webhook_configs).
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertmanager@example.com
+  smtp_require_tls: false
+
+route:
+  receiver: ops-email
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: ops-email
+      repeat_interval: 1h
+
+receivers:
+  - name: ops-email
+    email_configs:
+      - to: ops@example.com
+        send_resolved: true

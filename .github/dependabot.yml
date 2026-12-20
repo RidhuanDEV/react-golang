@@ -1,0 +1,82 @@
+# Weekly dependency PRs; CI decides whether an update is safe to merge.
+# Minor and patch bumps are grouped into one PR per directory, majors arrive
+# one by one (read their changelog). Security updates are not delayed.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: '/backend'
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories: ['/', '/frontend']
+    schedule:
+      interval: weekly
+      day: monday
+    # Let fresh releases age a few days first (supply-chain hygiene).
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Types must match the runtime: Node 24 (.nvmrc).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker
+    directories: ['/backend', '/frontend']
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # nginx odd minors (1.31, 1.33…) are mainline, even ones stable: bump by hand.
+      - dependency-name: nginxinc/nginx-unprivileged
+        update-types: ['version-update:semver-minor']
+
+  - package-ecosystem: docker-compose
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      compose-images:
+        update-types: [minor, patch]
+    ignore:
+      # A Postgres major upgrade needs dump/restore or pg_upgrade: plan it, don't auto-PR it.
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']

@@ -1,0 +1,172 @@
+# Local infrastructure for the template.
+#
+#   docker compose up -d                          # Postgres, Redis, Mailpit for `go run ./cmd/api`
+#   docker compose --profile full up -d --build   # + migrate job, API, web (nginx), monitoring, backups
+#
+# The "full" profile runs the production images (APP_ENV=production), so it needs
+#   JWT_SECRET (32+ chars) and METRICS_TOKEN (16+ chars)
+# in your shell or in a .env file next to this compose.yaml (never commit it).
+# All ports bind to 127.0.0.1 only.
+
+name: react-golang
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/react_golang
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: react_golang
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d react_golang']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Optional for the API: shares rate limits across replicas.
+  redis:
+    image: redis:8-alpine
+    ports:
+      - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches every email (password reset, verification, alerts). UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
+  # One-off job: applies pending migrations, then exits. The API waits for it.
+  migrate:
+    profiles: [full]
+    build:
+      context: ./backend
+      target: migrate
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    profiles: [full]
+    build: ./backend
+    # Drain (5s) + requests in flight (up to 20s) must fit before Docker kills it.
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      REDIS_URL: redis://redis:6379
+      # Empty values make the API refuse to start with a clear message.
+      JWT_SECRET: ${JWT_SECRET:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      APP_URL: http://localhost:8080
+      SMTP_URL: smtp://mailpit:1025
+      MAIL_FROM: 'React Golang <no-reply@example.com>'
+      # Behind the web container's nginx: one proxy hop.
+      TRUST_PROXY: '1'
+      # Plain http on localhost: browsers drop Secure cookies there.
+      COOKIE_SECURE: 'false'
+    ports:
+      - '127.0.0.1:3000:3000'
+
+  # The SPA on http://localhost:8080, with /api proxied to the API (same origin).
+  web:
+    profiles: [full]
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      - '127.0.0.1:8080:8080'
+
+  prometheus:
+    profiles: [full]
+    image: prom/prometheus:v3.17.0
+    depends_on:
+      - api
+      - alertmanager
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    configs:
+      - source: metrics_token
+        target: /etc/prometheus/metrics_token
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - '127.0.0.1:9090:9090'
+
+  # Routes alerts; the demo config emails them to Mailpit.
+  alertmanager:
+    profiles: [full]
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - '127.0.0.1:9093:9093'
+
+  # Dashboards on http://localhost:3001 (admin / GRAFANA_ADMIN_PASSWORD).
+  grafana:
+    profiles: [full]
+    image: grafana/grafana:13.4.0
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - '127.0.0.1:3001:3000'
+
+  # Daily logical backup (pg_dump custom format) into ./backups, kept 7 days.
+  db-backup:
+    profiles: [full]
+    image: postgres:19-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      PGDATABASE: react_golang
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    entrypoint: ['/bin/sh', '/ops/pg-backup.sh']
+    volumes:
+      - ./ops/backup/pg-backup.sh:/ops/pg-backup.sh:ro
+      - ./backups:/backups
+
+configs:
+  metrics_token:
+    content: ${METRICS_TOKEN:-}
+
+volumes:
+  postgres-data:
+  prometheus-data:
+  grafana-data:

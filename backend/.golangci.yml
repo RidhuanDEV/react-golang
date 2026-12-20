@@ -1,0 +1,33 @@
+# golangci-lint v2. Run: golangci-lint run ./...
+version: "2"
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - usestdlibvars
+  settings:
+    misspell:
+      locale: US
+  exclusions:
+    presets: [std-error-handling]
+    rules:
+      # Tests build SQL and requests freely and may ignore errors of cleanup calls.
+      - path: _test\.go
+        linters: [gosec, noctx]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [react-golang]

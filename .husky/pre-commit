@@ -1,0 +1,2 @@
+# Fast checks on staged files only; CI still runs the full suite.
+lint-staged

@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: react_golang
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Lint (golangci-lint, version pinned)
+        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
+      - run: go vet ./...
+      - name: Tests (unit + e2e against Postgres, -race)
+        run: go test -race -count=1 ./...
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/react_golang_test
+          # Runs the Redis rate-limit store tests against a real Redis.
+          REDIS_TEST_URL: redis://localhost:6379
+      - name: OpenAPI spec is up to date (run go run ./cmd/openapi)
+        run: go run ./cmd/openapi && git diff --exit-code -- openapi.json
+      - name: Docker images build (API and migrate job)
+        run: |
+          docker build -t react-golang-api:ci .
+          docker build --target migrate -t react-golang-api-migrate:ci .
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: API types match the OpenAPI spec (run npm run api:types)
+        run: npm run api:types && git diff --exit-code -- src/types/api.gen.ts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Docker image builds
+        run: docker build -t react-golang-web:ci .
+
+  # template-only:start
+  # A project created from this template must pass every check, with and
+  # without the sample domain (scripts/init-template.mjs).
+  template-init:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        remove-example: [false, true]
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ci_app
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Initialize a new project
+        run: node scripts/init-template.mjs --name ci-app --yes ${{ matrix.remove-example && '--remove-example' || '' }}
+      - name: No template markers or leftovers remain
+        run: |
+          # `! cmd` would not fail the step under `bash -e`, hence the if blocks.
+          if git grep -nE '^\s*(//|#|--|<!--|\{/\*|/\*)\s*template-(only|example):(start|end)'; then exit 1; fi
+          test ! -e scripts/init-template.mjs
+          if [ '${{ matrix.remove-example }}' = 'true' ] && git grep -nil berita -- backend/cmd backend/internal backend/migrations backend/e2e frontend/src; then
+            exit 1
+          fi
+      - name: Commit the result (drift checks below compare against it)
+        run: git add -A && git -c user.name=ci -c user.email=ci@example.com commit -q --no-verify -m init
+      - name: Backend checks
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_app_test
+        run: |
+          go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
+          go vet ./...
+          go test -count=1 ./...
+          go run ./cmd/openapi && git diff --exit-code -- openapi.json
+      - name: Frontend checks
+        working-directory: frontend
+        run: |
+          npm run api:types && git diff --exit-code -- src/types/api.gen.ts
+          npm run lint
+          npm test
+          npm run build
+  # template-only:end

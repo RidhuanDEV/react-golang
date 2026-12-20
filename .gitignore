@@ -1,0 +1,7 @@
+# Local secrets for docker compose (JWT_SECRET, METRICS_TOKEN, ...)
+.env
+# Database dumps from the db-backup service
+/backups/
+
+# Root tooling (husky, lint-staged)
+/node_modules/

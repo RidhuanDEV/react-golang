@@ -1,0 +1,48 @@
+# Starter alerts. Route them with Alertmanager (or your platform's equivalent)
+# once you know who is on call; tune thresholds to your real traffic.
+groups:
+  - name: api
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: API target {{ $labels.instance }} is not being scraped.
+
+      - alert: ApiHighErrorRate
+        expr: |
+          sum(rate(http_request_duration_seconds_count{job="api",status_code=~"5.."}[5m]))
+            / sum(rate(http_request_duration_seconds_count{job="api"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: More than 5% of API requests return 5xx.
+
+      - alert: ApiSlowP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="api",route!="unmatched"}[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: API p95 latency is above 1s.
+
+      - alert: RefreshTokenReuse
+        expr: increase(auth_events_total{job="api",event="refresh_reuse_detected"}[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A rotated refresh token was reused; a session family was revoked (possible token theft).
+
+      - alert: LoginFailureSpike
+        expr: sum(rate(auth_events_total{job="api",event="login_failure"}[5m])) * 60 > 30
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 30 failed logins per minute (credential stuffing?).
+
+      - alert: MailDeliveryFailing
+        expr: increase(mail_delivery_total{job="api",result="failed"}[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Emails failed after every retry; password reset and verification links are not arriving (check SMTP).
