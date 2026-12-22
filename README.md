@@ -113,6 +113,8 @@ Format error untuk semua endpoint:
 
 ## 🚢 Production
 
+> **Mau deploy ke server?** Ikuti [`DEPLOY.md`](DEPLOY.md): stack production dengan HTTPS (`compose.prod.yaml`), pipeline GitLab (`.gitlab-ci.yml`), checklist sebelum live, restore, dan rollback.
+
 ### Docker Compose (lokal / demo)
 
 ```bash
@@ -134,7 +136,7 @@ Binary statis tanpa shell; health check container memakai `/api healthcheck`. Mi
 
 ### Backup & restore
 
-`ops/backup/pg-backup.sh` (service `db-backup`) membuat dump format custom. Restore: `pg_restore --clean --if-exists -d <db> <file>.dump` ke database baru dulu, cek, baru alihkan. Untuk RPO menit, pakai PITR (WAL archiving) dari layanan Postgres terkelola.
+`ops/backup/pg-backup.sh` (service `db-backup`) membuat dump format custom. Restore ke database **baru**, cek isinya, baru alihkan: langkahnya di [`DEPLOY.md`](DEPLOY.md). Hindari `pg_restore --clean` ke database yang sedang dipakai. Untuk RPO menit, pakai PITR (WAL archiving) dari layanan Postgres terkelola.
 
 ### Environment variables (backend)
 
@@ -160,6 +162,8 @@ Binary statis tanpa shell; health check container memakai `/api healthcheck`. Mi
 ### CI
 
 `.github/workflows/ci.yml`: golangci-lint, `go vet`, govulncheck (CVE di dependency yang benar-benar dipakai), `go build`, cek `openapi.json` dan `api.gen.ts` tidak basi, build image Docker, lint/test/build frontend, dan job `template-init`.
+
+`.gitlab-ci.yml` menjalankan check backend dan frontend yang sama di GitLab, ditambah build image, uji migration di database kosong, dan deploy manual (lihat [`DEPLOY.md`](DEPLOY.md)). Hapus file CI yang tidak dipakai.
 
 ---
 
