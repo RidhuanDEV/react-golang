@@ -1,0 +1,8 @@
+# HTTPS for $DOMAIN: Caddy obtains and renews the certificate and redirects
+# http to https. It ignores X-Forwarded-For sent by clients, so the API sees
+# the real client IP (TRUST_PROXY=2: caddy + nginx).
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:8080
+}

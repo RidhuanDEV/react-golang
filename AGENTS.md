@@ -147,7 +147,10 @@ report what you ran.
   commit both generated files; CI fails when either is stale. Go type names
   become schema names (`Paginated[T]` → `PaginatedXxx`).
 - **Deploy:** migrations run as the separate `migrate` image target, never at
-  API start. Images are static binaries on distroless (`/api healthcheck` is
+  API start. `ops/deploy/deploy.sh` runs them while the old API still serves, so
+  each migration must work with the previous release's code. A new required env
+  variable also goes in `compose.prod.yaml` and `.env.production.example`.
+  Server steps: `DEPLOY.md`. Images are static binaries on distroless (`/api healthcheck` is
   the container probe).
 - **Dependencies:** latest *stable* only. Justify every new module; prefer the
   standard library and what is already here. Run `go mod tidy`.

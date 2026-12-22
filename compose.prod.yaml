@@ -1,0 +1,146 @@
+# Production stack for one server (VPS) with Docker. Step by step: DEPLOY.md.
+#
+#   internet -> caddy (HTTPS, :80/:443) -> web (nginx, SPA) -> api -> postgres
+#
+# Images are built and pushed by the pipeline (.gitlab-ci.yml); nothing is built
+# on the server. Settings come from .env next to this file
+# (template: .env.production.example); a missing required value stops the deploy.
+# Only Caddy is reachable from the internet.
+
+name: react-golang-prod
+
+x-service: &service
+  restart: unless-stopped
+  # Docker keeps container logs forever by default and fills the disk.
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/react_golang
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?set it in .env}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./ops/caddy:/etc/caddy:ro
+      # Certificates and the ACME account: keep this volume.
+      - caddy-data:/data
+
+  web:
+    <<: *service
+    image: ${REGISTRY_IMAGE:?}/web:${IMAGE_TAG:?}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # No Redis: with one API instance, rate limits live in memory and jobs in Postgres.
+  api:
+    <<: *service
+    image: ${REGISTRY_IMAGE:?}/api:${IMAGE_TAG:?}
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      JWT_SECRET: ${JWT_SECRET:?set it in .env}
+      METRICS_TOKEN: ${METRICS_TOKEN:?set it in .env}
+      APP_URL: https://${DOMAIN:?set it in .env}
+      SMTP_URL: ${SMTP_URL:?set it in .env}
+      MAIL_FROM: ${MAIL_FROM:?set it in .env}
+      # Two proxy hops: caddy and nginx. Wrong value = wrong client IP in rate limits.
+      TRUST_PROXY: '2'
+      # One instance: no load balancer to wait for, so do not extend the restart.
+      SHUTDOWN_DRAIN_SECONDS: '0'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+  # Applies pending migrations, then exits. ops/deploy/deploy.sh runs it before it
+  # replaces the API. Not a depends_on of the API: compose would stop the running
+  # API first, and a failed migration would then take the site down.
+  migrate:
+    <<: *service
+    profiles: [migrate]
+    image: ${REGISTRY_IMAGE:?}/migrate:${IMAGE_TAG:?}
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  postgres:
+    <<: *service
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: postgres
+      # Only read when the volume is created; later changes need ALTER USER too.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: react_golang
+    stop_grace_period: 60s
+    shm_size: 128m
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d react_golang']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Daily pg_dump into ./backups. Copy them to another machine (DEPLOY.md).
+  db-backup:
+    <<: *service
+    image: postgres:19-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      PGDATABASE: react_golang
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    entrypoint: ['/bin/sh', '/ops/pg-backup.sh']
+    volumes:
+      - ./ops/backup:/ops:ro
+      - ./backups:/backups
+
+  # Optional (COMPOSE_PROFILES=monitoring in .env). Ports stay on 127.0.0.1:
+  # open them through an SSH tunnel.
+  prometheus:
+    <<: *service
+    extends: { file: compose.yaml, service: prometheus }
+    profiles: !override [monitoring]
+
+  alertmanager:
+    <<: *service
+    extends: { file: compose.yaml, service: alertmanager }
+    profiles: !override [monitoring]
+
+  grafana:
+    <<: *service
+    extends: { file: compose.yaml, service: grafana }
+    profiles: !override [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+
+configs:
+  metrics_token:
+    content: ${METRICS_TOKEN:?set it in .env}
+
+volumes:
+  caddy-data:
+  postgres-data:
+  prometheus-data:
+  grafana-data:
