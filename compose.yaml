@@ -6,7 +6,7 @@
 # The "full" profile runs the production images (APP_ENV=production), so it needs
 #   JWT_SECRET (32+ chars) and METRICS_TOKEN (16+ chars)
 # in your shell or in a .env file next to this compose.yaml (never commit it).
-# All ports bind to 127.0.0.1 only.
+# All ports bind to 127.0.0.1 only. For a real server use compose.prod.yaml (DEPLOY.md).
 
 name: react-golang
 
@@ -147,8 +147,9 @@ services:
     profiles: [full]
     image: postgres:19-alpine
     depends_on:
-      postgres:
-        condition: service_healthy
+      # After the migrations: the first backup would be an empty database.
+      migrate:
+        condition: service_completed_successfully
     environment:
       PGHOST: postgres
       PGUSER: postgres
