@@ -47,7 +47,6 @@ const USAGE = `Usage: node scripts/init-template.mjs --name <kebab-name> [option
 /** Paths that exist only for the sample domain, removed by --remove-example. */
 const EXAMPLE_PATHS = [
   'backend/internal/berita',
-  'backend/e2e/berita_test.go',
   'frontend/src/components/BeritaModal.tsx',
   'frontend/src/components/BeritaSection.tsx',
   'frontend/src/components/CmsDashboardModal.tsx',

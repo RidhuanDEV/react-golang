@@ -1,6 +1,6 @@
 ---
 name: add-api-endpoint
-description: Step-by-step checklist for adding or changing a REST endpoint or a database table in this repo's Go backend (huma operation, validation, guard, soft delete, OpenAPI, goose migration, e2e test). Use for any backend/internal module, backend/migrations or route change.
+description: Step-by-step checklist for adding or changing a REST endpoint or a database table in this repo's Go backend (huma operation, validation, guard, soft delete, OpenAPI docs, goose migration, API-call testing). Use for any backend/internal module, backend/migrations or route change.
 ---
 
 # Add or change an API endpoint (react-golang)
@@ -56,7 +56,9 @@ restore, audit).
 ## 4. Route (huma.Register)
 
 - `OperationID` (camelCase, unique), `Summary`, `Tags`, `Errors` listing every
-  status the route can return (validation 400 is added automatically).
+  status the route can return (validation 400 is added automatically), and a
+  `Description` that lists the edge cases and the status each one returns (see
+  `users.go`).
 - Auth: `Security: auth.Security` + `Middlewares: guard.Authenticated()`, or
   `guard.AdminOnly()`; public-with-optional-token routes use
   `auth.OptionalSecurity` + `guard.MaybeAuthenticated()`. Read the caller with
@@ -67,29 +69,38 @@ restore, audit).
 - `DefaultStatus: http.StatusCreated` for creates.
 - Register the module in `internal/app/app.go` (`registerRoutes`).
 
-## 5. Contract
+## 5. Refresh the docs and the contract
+
+Do this for every endpoint you add or change, before testing (CI fails if the
+files are stale):
 
 ```bash
 cd backend && go run ./cmd/openapi        # commit openapi.json
 cd ../frontend && npm run api:types       # commit src/types/api.gen.ts
 ```
 
-Add a type alias in `frontend/src/types` and a service function in
-`frontend/src/services` (use `authFetch`, `readErrorMessage`).
+Update the API table in `README.md`. If the UI uses the endpoint, add a type
+alias in `frontend/src/types` and a service function in `frontend/src/services`
+(use `authFetch`, `readErrorMessage`).
 
-## 6. Tests (business rules only)
+## 6. Test by calling the API
 
-- e2e in `backend/e2e/<module>_test.go`: `a := newApp(t)`, `a.register(...)`,
-  `a.admin()`, `a.do(method, path, body, request{token: …})`, `expectStatus`.
-- One test per rule: who may call it (anon/user/owner/admin), visibility, soft
-  delete + restore, audit entry written, the validation boundary that matters.
-- Break the rule on purpose and check the test fails.
+No unit or e2e test files. Follow "Testing" in `/AGENTS.md`: start the dev
+server, read the endpoint with `jq '.paths["/api/…"]' backend/openapi.json`, then
+`curl` the happy path and each edge case its description lists. Always include:
+- who may call it (anon 401, USER 403, owner vs other user, ADMIN);
+- soft-deleted rows are invisible and restorable;
+- blank, too long, wrong type, unknown field, `limit=101` → 400;
+- the conflict the feature exists for.
+
+If the answer and the docs differ, fix whichever is wrong. A 500 is a bug.
 
 ## 7. Checks before done
 
 ```bash
-cd backend && golangci-lint run ./... && go vet ./... && go test ./...
-cd frontend && npm run lint && npm test && npm run build
+cd backend && golangci-lint run ./... && go vet ./... && go build ./...
+cd ../frontend && npm run lint && npm test && npm run build   # if you touched it
 ```
 
-Report the commands and results; say what you could not verify.
+Report the commands, each API call with its status code, and what you could
+not verify.
