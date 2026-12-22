@@ -18,12 +18,12 @@ node scripts/init-template.mjs --name toko-saya --title "Toko Saya" --remove-exa
 Script ini (Node 24 + Go, jalan di Windows/macOS/Linux):
 - mengganti nama proyek di semua file (`react-golang`, `react_golang`, `React Golang`, brand UI), termasuk nama module Go, database, dan image Docker;
 - menulis `backend/.env` dan `.env` (compose) dengan secret acak baru (`JWT_SECRET`, `METRICS_TOKEN`, password Grafana); file yang sudah ada tidak ditimpa;
-- dengan `--remove-example`: menghapus domain contoh "Berita" (API, tabel di migration, UI, test, seed). Yang tetap ada: auth, sesi, keamanan akun, users, audit log, panel admin, dan semua infrastruktur;
+- dengan `--remove-example`: menghapus domain contoh "Berita" (API, tabel di migration, UI, test UI, seed). Yang tetap ada: auth, sesi, keamanan akun, users, audit log, panel admin, dan semua infrastruktur;
 - menjalankan `gofmt`, `go mod tidy`, `npm install` (root, frontend), meregenerasi `openapi.json` dan tipe frontend, lalu menghapus dirinya sendiri dan bagian khusus repo template (termasuk job CI `template-init`).
 
 Wajib dijalankan di working tree git yang bersih, jadi hasilnya bisa dicek dengan `git diff` dan dibatalkan dengan `git restore . && git clean -fd`. Opsi lain: `--skip-install`, `--yes`, `--help`.
 
-Untuk kontributor template: kode yang hanya milik contoh diberi pagar baris komentar `template-example:start` / `template-example:end` (dan `template-only:…` untuk bagian khusus repo template; komentar `//`, `#`, `--`, `<!-- -->`, `{/* */}` semua didukung). CI menjalankan script ini dengan dan tanpa `--remove-example`, lalu semua lint, test, e2e, dan build harus tetap lulus.
+Untuk kontributor template: kode yang hanya milik contoh diberi pagar baris komentar `template-example:start` / `template-example:end` (dan `template-only:…` untuk bagian khusus repo template; komentar `//`, `#`, `--`, `<!-- -->`, `{/* */}` semua didukung). CI menjalankan script ini dengan dan tanpa `--remove-example`, lalu semua lint, test frontend, dan build harus tetap lulus.
 <!-- template-only:end -->
 
 ---
@@ -38,7 +38,7 @@ Untuk kontributor template: kode yang hanya milik contoh diberi pagar baris kome
 - **Auth:** JWT HS256 (`golang-jwt/jwt/v5`, 15 menit, hanya di memori frontend) + refresh token opaque di cookie httpOnly (rotasi + deteksi reuse), bcrypt cost 12, account lockout.
 - **Rate limit:** per IP, in-memory atau Redis (`go-redis`, opsional, fail-open).
 - **Observability:** log JSON `log/slog` dengan `reqId`, Prometheus (`client_golang`) di `/api/metrics`, liveness/readiness, graceful shutdown.
-- **Kualitas:** `go test` (unit + e2e ke Postgres asli), golangci-lint v2.
+- **Kualitas:** testing lewat API call ke dev server localhost (tanpa file unit test/e2e, lihat bagian Testing di [`AGENTS.md`](AGENTS.md)), golangci-lint v2.
 
 ### Frontend (`frontend/`)
 - **Framework:** [React](https://react.dev/) 19, [Vite](https://vite.dev/) 8, [Tailwind CSS](https://tailwindcss.com/) 4, Node 24.
@@ -46,7 +46,7 @@ Untuk kontributor template: kode yang hanya milik contoh diberi pagar baris kome
 - **Kualitas:** ESLint, Vitest + Testing Library (happy-dom).
 
 ### AI Agents
-- [`AGENTS.md`](AGENTS.md) (Codex, Cursor, Copilot, dll.) dan [`CLAUDE.md`](CLAUDE.md): aturan Go senior, system design, dan filosofi testing (hanya business rule).
+- [`AGENTS.md`](AGENTS.md) (Codex, Cursor, Copilot, dll.) dan [`CLAUDE.md`](CLAUDE.md): aturan Go senior, system design, dan cara testing (API call ke localhost).
 - `.claude/skills/`: `add-api-endpoint` (checklist endpoint Go proyek ini) plus `react-best-practices` ([vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills), MIT) dan `supabase-postgres-best-practices` ([supabase/agent-skills](https://github.com/supabase/agent-skills), MIT).
 
 ---
@@ -159,7 +159,7 @@ Binary statis tanpa shell; health check container memakai `/api healthcheck`. Mi
 
 ### CI
 
-`.github/workflows/ci.yml`: golangci-lint, `go vet`, govulncheck (CVE di dependency yang benar-benar dipakai), `go test -race` (unit + e2e ke Postgres 19 + Redis), cek `openapi.json` dan `api.gen.ts` tidak basi, build image Docker, lint/test/build frontend, dan job `template-init`.
+`.github/workflows/ci.yml`: golangci-lint, `go vet`, govulncheck (CVE di dependency yang benar-benar dipakai), `go build`, cek `openapi.json` dan `api.gen.ts` tidak basi, build image Docker, lint/test/build frontend, dan job `template-init`.
 
 ---
 
@@ -167,7 +167,7 @@ Binary statis tanpa shell; health check container memakai `/api healthcheck`. Mi
 
 | Tempat | Perintah |
 | --- | --- |
-| `backend/` | `go run ./cmd/api` · `go run ./cmd/migrate [status]` · `go run ./cmd/seed` · `go run ./cmd/openapi` · `go test ./...` · `go test ./e2e -run TestNama` · `golangci-lint run ./...` |
+| `backend/` | `go run ./cmd/api` · `go run ./cmd/migrate [status]` · `go run ./cmd/seed` · `go run ./cmd/openapi` · `golangci-lint run ./...` |
 | `frontend/` | `npm run dev` · `npm run api:types` · `npm run lint` · `npm test` · `npm run build` |
 | root | `docker compose up -d` · `docker compose --profile full up -d --build` |
 
@@ -176,6 +176,5 @@ Setelah mengubah request/response atau route: `go run ./cmd/openapi` lalu `npm r
 ## ❓ Troubleshooting
 
 - **API menolak start:** baca pesan error; tiap variabel yang salah disebutkan beserta cara memperbaikinya.
-- **e2e gagal konek:** pastikan `docker compose up -d` jalan; test memakai database `react_golang_test` (dibuat otomatis, nama wajib berakhiran `_test`).
 - **Login selalu 401 setelah beberapa percobaan:** akun terkunci 15 menit, atau rate limit IP (5/menit). Reset password membuka kunci.
 - **Cookie refresh tidak tersimpan di http://localhost:** pastikan `COOKIE_SECURE` tidak `true` di development.

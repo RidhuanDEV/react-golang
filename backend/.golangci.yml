@@ -19,10 +19,6 @@ linters:
       locale: US
   exclusions:
     presets: [std-error-handling]
-    rules:
-      # Tests build SQL and requests freely and may ignore errors of cleanup calls.
-      - path: _test\.go
-        linters: [gosec, noctx]
 
 formatters:
   enable:

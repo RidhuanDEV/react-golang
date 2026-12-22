@@ -2,5 +2,3 @@
 .env.*
 !.env.example
 openapi.json
-e2e
-**/*_test.go

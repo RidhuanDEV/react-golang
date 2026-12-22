@@ -25,7 +25,7 @@ CI runs the init script and every check on the result.
 | Backend | Go 1.27 (`backend/go.mod`), `net/http` ServeMux + [huma v2](https://huma.rocks) (typed handlers, validation, OpenAPI 3.1 from code), pgx v5 (plain SQL, no ORM), goose (SQL migrations, embedded), River (Postgres job queue: email + periodic cleanup), golang-jwt v5, bcrypt, go-redis v9 (optional), log/slog, prometheus/client_golang |
 | Database | PostgreSQL 19 (ids are `uuidv7()`, timestamps `timestamptz(3)`) |
 | Frontend | React 19, Vite 8, Tailwind CSS 4, plain `fetch` services (no state library), Node 24 (`.nvmrc`) |
-| Tests | `go test` (unit tests next to the code; e2e in `backend/e2e` with `httptest` against real Postgres); Vitest 5 + Testing Library + happy-dom for the frontend |
+| Tests | Backend: API calls to the localhost dev server (see Testing), no test files. Frontend: Vitest 5 + Testing Library + happy-dom |
 | Lint/format | golangci-lint v2 (`backend/.golangci.yml`, gofmt + goimports), ESLint (frontend) |
 
 ## Commands
@@ -41,7 +41,7 @@ go run ./cmd/migrate                 # apply migrations (also what production ru
 go run ./cmd/seed                    # demo data (refuses APP_ENV=production)
 go run ./cmd/api                     # API on :3000, Swagger UI on /api/docs
 go run ./cmd/openapi                 # rebuild backend/openapi.json (commit it with API changes)
-golangci-lint run ./... && go vet ./... && go test ./...   # e2e needs the compose Postgres
+golangci-lint run ./... && go vet ./... && go build ./...   # then call the API, see Testing
 
 cd frontend
 npm run dev                          # :5173, proxies /api to :3000
@@ -50,10 +50,7 @@ npm run lint && npm test && npm run build
 ```
 
 Run the checks for every package you touched before saying you are done, and
-report what you ran. e2e uses `TEST_DATABASE_URL` (default
-`…/react_golang_test`); `e2e/harness_test.go` drops and re-migrates its public
-schema once per run and refuses any database whose name does not end in
-`_test`. It never touches `react_golang`.
+report what you ran.
 
 ## Non-negotiable rules
 
@@ -85,10 +82,18 @@ schema once per run and refuses any database whose name does not end in
 6. **Sessions:** access token is a short-lived JWT kept in frontend memory only
    (never localStorage); refresh token is an opaque, rotated, httpOnly cookie
    with reuse detection. Don't change this model casually.
-7. **Every endpoint is documented** in OpenAPI: register it with
-   `huma.Register` (`OperationID`, `Summary`, `Tags`, `Security`, `Errors`).
-   The spec at `/api/openapi.json` (and committed `backend/openapi.json`) is the
-   API contract. Only `/api/metrics` is plain `net/http` (internal).
+7. **Every API change updates its docs in the same change.** Each route is
+   registered with `huma.Register` (`OperationID`, `Summary`, `Description`,
+   `Tags`, `Security`, `Errors`). The
+   `description` lists the edge cases and the status each one returns, and
+   `Errors` lists every status. The docs are what the next person tests from, so
+   an endpoint whose docs do not match its behaviour is not done. The
+   spec at `/api/openapi.json` (committed as `backend/openapi.json`) is the API
+   contract. Only `/api/metrics` is plain `net/http` (internal).
+8. **Errors are clear and deliberate.** Decide the edge cases before writing the
+   code: each one gets a specific 4xx and a Bahasa Indonesia message that tells
+   the user what to do. Bad input never becomes a 500, and a 500 never shows
+   internals.
 
 ## How to write Go here
 
@@ -104,7 +109,7 @@ schema once per run and refuses any database whose name does not end in
 - **Idiomatic Go:** accept `context.Context` first and pass it down; return
   errors, wrap them with `fmt.Errorf("doing x: %w", err)`, never `panic` for
   control flow; small interfaces defined where they are used; no global
-  mutable state (tests may lower `auth.BcryptCost`); `errors.Is/As`, not `==`.
+  mutable state; `errors.Is/As`, not `==`.
 - **SQL:** plain SQL with pgx, always parameters (`$1`), never string-built
   values. `database.WithTx` for multi-step writes. Conditional `UPDATE … WHERE
   … RETURNING` for check-then-act races (see `consumeToken`, `Rotate`). Lists
@@ -147,29 +152,52 @@ schema once per run and refuses any database whose name does not end in
 - **Dependencies:** latest *stable* only. Justify every new module; prefer the
   standard library and what is already here. Run `go mod tidy`.
 
-## Testing philosophy
+## Testing
 
-Tests protect **business rules and contracts**, not implementation details.
+**Backend: call the API on the localhost dev server.** There are no backend
+unit or e2e test files on purpose, and none are added: one `curl` costs far
+fewer tokens than writing, running and maintaining a suite, and it checks what
+clients really get.
 
-Write a test when the code encodes a rule someone could break: who may do
-what, visibility (anon/author/admin), soft delete and restore, token
-rotation/reuse, lockout, rate limits, validation boundaries that matter,
-money/time math, fallback behaviour.
+1. **Docs first.** The OpenAPI description of an endpoint says what it returns
+   and lists its edge cases. Read only the part you need:
 
-Don't write tests that: assert a mock was called with what you just passed it,
-snapshot markup, check that a struct has a tag, test library behaviour, or
-duplicate a case already covered. One clear test per rule beats ten shallow
-ones. A test must fail if the rule is broken; check that it does (break the
-rule, watch it fail, restore).
+   ```bash
+   jq '.paths["/api/users/{id}"]' backend/openapi.json     # one endpoint
+   jq -r '.paths | keys[]' backend/openapi.json            # all of them
+   ```
 
-- Backend: prefer e2e tests (`backend/e2e`, real Postgres, `newApp(t)`) for
-  endpoint rules; unit tests for pure logic (`*_test.go` next to the code).
-  Read queued emails from the `river_job` table (`lastEmailToken`). Use unique
-  emails per test instead of cleaning tables. No mocking libraries.
-- Frontend: Vitest + Testing Library for service logic and UI rules
-  (`*.test.ts(x)` next to the code). No browser e2e (Playwright) on purpose.
-- Re-run only the failing tests while fixing (`go test ./e2e -run TestName`);
-  run the whole suite before done.
+2. **Start once, log in once** (from `backend/`; login allows 5 requests a
+   minute per IP, so reuse the token):
+
+   ```bash
+   docker compose up -d && go run ./cmd/migrate && go run ./cmd/seed
+   go run ./cmd/api > /tmp/api.log 2>&1 &
+   curl -s --retry 30 --retry-connrefused --retry-delay 1 localhost:3000/api/health
+   TOKEN=$(curl -s localhost:3000/api/auth/login -H 'content-type: application/json' \
+     -d '{"email":"admin@example.com","password":"Password123!"}' | jq -r .accessToken)
+   curl -s -w '\n%{http_code}\n' 'localhost:3000/api/users?limit=1' -H "authorization: Bearer $TOKEN"
+   ```
+
+   If your shell forgets variables between calls, keep the token in a temp file.
+   `POST /api/auth/register` gives a USER token. Emailed links are in the server
+   log (or Mailpit on :8025 when `SMTP_URL` points to it).
+3. **Call the happy path and every edge case the change touches**, and check
+   the status code and the `message`:
+   - who may call it: no token 401, USER on an ADMIN route 403, someone else's row 403/404;
+   - input: missing, blank, too long, wrong type, unknown field, `limit=101` → 400;
+   - state: unknown id, soft deleted, done twice, restored; duplicates → 409;
+   - a 500 is always a bug: find it in the server log by `requestId` and fix it.
+4. **Report** each call as one line (`DELETE /api/users/<own id> → 400`) and
+   say what you did not check.
+
+Test only against localhost and the seeded dev database, never a shared or
+production one. Print only the fields you need (`jq`, `head -c`), not whole lists.
+
+**Frontend:** Vitest + Testing Library for service logic and UI rules
+(`*.test.ts(x)` next to the code), one clear test per rule someone could break.
+No snapshots, no tests of framework behaviour, no browser e2e (Playwright) on
+purpose. Re-run only the failing tests while fixing; run the suite before done.
 
 ## System design defaults (right-sized)
 

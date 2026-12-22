@@ -17,10 +17,11 @@ internal/
   config/      env parsing and validation (fail fast)
   platform/    database, httpx (errors, middleware, huma setup), logging, mail (SMTP + River worker),
                metrics, pagination, ratelimit
-e2e/           endpoint rules against real Postgres (TEST_DATABASE_URL)
 ```
 
 ```bash
 go run ./cmd/migrate && go run ./cmd/seed && go run ./cmd/api
-golangci-lint run ./... && go vet ./... && go test ./...
+golangci-lint run ./... && go vet ./... && go build ./...
 ```
+
+Testing is done by calling the running API: see "Testing" in [AGENTS.md](../AGENTS.md).
