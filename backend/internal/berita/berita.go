@@ -133,8 +133,10 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "createBerita", Method: http.MethodPost, Path: "/berita", Tags: tags,
-		Summary: "Create a berita (author = caller)", DefaultStatus: http.StatusCreated,
-		Security: auth.Security, Middlewares: guard.Authenticated(), Errors: []int{400, 401},
+		Summary:       "Create a berita (author = caller)",
+		Description:   "Edge cases:\n- a title, category or content of only spaces is 400\n- a repeated title gets a numbered slug (`judul-1`); two at the same moment can be 409, retry",
+		DefaultStatus: http.StatusCreated,
+		Security:      auth.Security, Middlewares: guard.Authenticated(), Errors: []int{400, 401, 409},
 	}, func(ctx context.Context, in *createInput) (*itemOutput, error) {
 		user, _ := auth.UserFrom(ctx)
 		item, err := svc.Create(ctx, in.Body, user.ID)
@@ -144,7 +146,7 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listBerita", Method: http.MethodGet, Path: "/berita", Tags: tags,
 		Summary:     "List berita",
-		Description: "Anonymous: published only. With a token: plus own drafts. ADMIN: everything not deleted.",
+		Description: "Anonymous: published only. With a token: plus own drafts. ADMIN: everything not deleted.\n\nEdge cases:\n- an invalid or expired token is 401, not anonymous\n- a page past the end is 200 with empty `data`",
 		Security:    auth.OptionalSecurity, Middlewares: guard.MaybeAuthenticated(), Errors: []int{400, 401},
 	}, func(ctx context.Context, in *listInput) (*struct {
 		Body pagination.Paginated[BeritaItemResponse]
@@ -176,8 +178,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getBeritaBySlug", Method: http.MethodGet, Path: "/berita/slug/{slug}", Tags: tags,
-		Summary:  "Get a berita by slug (same visibility as the list)",
-		Security: auth.OptionalSecurity, Middlewares: guard.MaybeAuthenticated(), Errors: []int{401, 404},
+		Summary:     "Get a berita by slug (same visibility as the list)",
+		Description: "Edge cases:\n- someone else's draft is 404, so its existence does not leak\n- an invalid or expired token is 401, not anonymous",
+		Security:    auth.OptionalSecurity, Middlewares: guard.MaybeAuthenticated(), Errors: []int{400, 401, 404},
 	}, func(ctx context.Context, in *struct {
 		Slug string `path:"slug" maxLength:"200"`
 	}) (*itemOutput, error) {
@@ -187,8 +190,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getBerita", Method: http.MethodGet, Path: "/berita/{id}", Tags: tags,
-		Summary:  "Get a berita by id (same visibility as the list)",
-		Security: auth.OptionalSecurity, Middlewares: guard.MaybeAuthenticated(), Errors: []int{401, 404},
+		Summary:     "Get a berita by id (same visibility as the list)",
+		Description: "Edge cases:\n- someone else's draft is 404, so its existence does not leak\n- an id that is not a UUID is 400\n- an invalid or expired token is 401, not anonymous",
+		Security:    auth.OptionalSecurity, Middlewares: guard.MaybeAuthenticated(), Errors: []int{400, 401, 404},
 	}, func(ctx context.Context, in *idInput) (*itemOutput, error) {
 		item, err := svc.Get(ctx, "id", in.ID, viewer(ctx))
 		return wrap(item, err)
@@ -196,8 +200,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "updateBerita", Method: http.MethodPatch, Path: "/berita/{id}", Tags: tags,
-		Summary:  "Update a berita (author or ADMIN)",
-		Security: auth.Security, Middlewares: guard.Authenticated(), Errors: []int{400, 401, 403, 404},
+		Summary:     "Update a berita (author or ADMIN)",
+		Description: "Edge cases:\n- a field that is omitted or null keeps its value\n- a new title also changes the slug\n- someone else's berita is 403, a deleted one 404",
+		Security:    auth.Security, Middlewares: guard.Authenticated(), Errors: []int{400, 401, 403, 404, 409},
 	}, func(ctx context.Context, in *updateInput) (*itemOutput, error) {
 		user, _ := auth.UserFrom(ctx)
 		item, err := svc.Update(ctx, in.ID, in.Body, user)
@@ -206,8 +211,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "restoreBerita", Method: http.MethodPatch, Path: "/berita/{id}/restore", Tags: tags,
-		Summary:  "Restore a soft-deleted berita, ADMIN only",
-		Security: auth.Security, Middlewares: guard.AdminOnly(), Errors: []int{401, 403, 404},
+		Summary:     "Restore a soft-deleted berita, ADMIN only",
+		Description: "Edge case: a berita that is not deleted is 404.",
+		Security:    auth.Security, Middlewares: guard.AdminOnly(), Errors: []int{400, 401, 403, 404},
 	}, func(ctx context.Context, in *idInput) (*itemOutput, error) {
 		user, _ := auth.UserFrom(ctx)
 		item, err := svc.Restore(ctx, in.ID, user)
@@ -216,8 +222,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteBerita", Method: http.MethodDelete, Path: "/berita/{id}", Tags: tags,
-		Summary:  "Soft delete a berita (author or ADMIN)",
-		Security: auth.Security, Middlewares: guard.Authenticated(), Errors: []int{401, 403, 404},
+		Summary:     "Soft delete a berita (author or ADMIN)",
+		Description: "Edge cases:\n- someone else's berita is 403\n- deleting it twice is 404",
+		Security:    auth.Security, Middlewares: guard.Authenticated(), Errors: []int{400, 401, 403, 404},
 	}, func(ctx context.Context, in *idInput) (*struct{ Body BeritaActionMessageResponse }, error) {
 		user, _ := auth.UserFrom(ctx)
 		if err := svc.SoftDelete(ctx, in.ID, user); err != nil {

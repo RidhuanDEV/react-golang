@@ -45,8 +45,9 @@ func init() {
 
 // NewAPI creates the huma API on mux. The OpenAPI spec is served at
 // /api/openapi.json and the docs UI at /api/docs when docsEnabled.
-func NewAPI(mux *http.ServeMux, title, version string, docsEnabled bool) huma.API {
+func NewAPI(mux *http.ServeMux, title, version, description string, docsEnabled bool) huma.API {
 	cfg := huma.DefaultConfig(title, version)
+	cfg.Info.Description = description
 	// No `$schema` links in bodies: responses stay exactly the documented shape.
 	cfg.CreateHooks = nil
 	cfg.SchemasPath = ""
@@ -64,18 +65,42 @@ func NewAPI(mux *http.ServeMux, title, version string, docsEnabled bool) huma.AP
 	return humago.New(mux, cfg)
 }
 
-// Group returns the /api group with the shared operation defaults.
+// Group returns the /api group.
 func Group(api huma.API) *huma.Group {
-	group := huma.NewGroup(api, "/api")
-	group.UseSimpleModifier(func(op *huma.Operation) {
-		op.MaxBodyBytes = MaxBodyBytes
-	})
-	return group
+	return huma.NewGroup(api, "/api")
+}
+
+// errorDocs is what each error status means in this API, with an example body:
+// whoever tests an endpoint sees what to expect without reading the code.
+var errorDocs = map[string]struct {
+	description string
+	example     *ErrorResponse
+}{
+	"400": {"Invalid input; `message` is a list when several fields are wrong", BadRequest("email: format email tidak valid")},
+	"401": {"Missing, invalid or expired credentials", Unauthorized("Token tidak valid atau sudah kedaluwarsa")},
+	"403": {"Authenticated but not allowed", Forbidden("Anda tidak memiliki hak akses untuk aksi ini")},
+	"404": {"Not found, soft deleted or not visible to the caller", NotFound("Data tidak ditemukan")},
+	"409": {"Unique value already taken (soft-deleted rows keep theirs)", Conflict("Data sudah ada (duplikat)")},
+	"429": {"Rate limit exceeded; wait `Retry-After` seconds", NewError(http.StatusTooManyRequests, "Terlalu banyak permintaan. Coba lagi beberapa saat lagi.")},
+	"500": {"Unexpected error; details are only in the server log, under `requestId`", NewError(http.StatusInternalServerError, internalErrorMessage)},
 }
 
 // FinalizeSpec documents validation failures as 400 (what toErrorResponse
-// answers) instead of huma's default 422. Call it after every route is registered.
+// answers) instead of huma's default 422, and points every error response
+// to one shared description and example (components/responses/Error404, …). Call it after every route is registered.
 func FinalizeSpec(api huma.API) {
+	shared := make(map[string]*huma.Response, len(errorDocs))
+	for status, doc := range errorDocs {
+		doc.example.RequestID = "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+		shared["Error"+status] = &huma.Response{
+			Description: doc.description,
+			Content: map[string]*huma.MediaType{
+				"application/json": {Schema: &huma.Schema{Ref: "#/components/schemas/ErrorResponse"}, Example: doc.example},
+			},
+		}
+	}
+	api.OpenAPI().Components.Responses = shared
+
 	for _, item := range api.OpenAPI().Paths {
 		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
 			if op == nil {
@@ -83,10 +108,14 @@ func FinalizeSpec(api huma.API) {
 			}
 			if resp, ok := op.Responses["422"]; ok {
 				if _, has400 := op.Responses["400"]; !has400 {
-					resp.Description = http.StatusText(http.StatusBadRequest)
 					op.Responses["400"] = resp
 				}
 				delete(op.Responses, "422")
+			}
+			for status := range errorDocs {
+				if _, ok := op.Responses[status]; ok {
+					op.Responses[status] = &huma.Response{Ref: "#/components/responses/Error" + status}
+				}
 			}
 		}
 	}

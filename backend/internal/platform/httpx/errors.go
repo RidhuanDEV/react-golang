@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/validation"
 
 	"react-golang/internal/platform/database"
 	"react-golang/internal/platform/logging"
@@ -84,13 +85,22 @@ func toErrorResponse(ctx context.Context, status int, msg string, errs ...error)
 		messages := make([]string, 0, len(errs))
 		for _, err := range errs {
 			if err != nil {
-				messages = append(messages, validationMessage(err))
+				messages = append(messages, validationMessage(status, err))
 			}
 		}
 		if len(messages) == 0 {
 			messages = append(messages, "Data permintaan tidak valid")
 		}
 		return NewError(http.StatusBadRequest, messages...)
+	}
+	switch status {
+	case http.StatusBadRequest:
+		// The only bare 400 huma creates itself: a required body is missing.
+		return NewError(status, "Body permintaan wajib diisi")
+	case http.StatusRequestEntityTooLarge:
+		return NewError(status, "Ukuran permintaan terlalu besar")
+	case http.StatusUnsupportedMediaType:
+		return NewError(status, "Content-Type harus application/json")
 	}
 	if status >= http.StatusInternalServerError && slices.ContainsFunc(errs, database.IsInvalidText) {
 		return NewError(http.StatusBadRequest, "Data mengandung karakter yang tidak valid")
@@ -103,20 +113,28 @@ func toErrorResponse(ctx context.Context, status int, msg string, errs ...error)
 }
 
 // validationMessage turns "body.email" + "maksimal 254 karakter" into
-// "email: maksimal 254 karakter".
-func validationMessage(err error) string {
+// "email: maksimal 254 karakter". A parser error (status 400, not 422) means
+// the body is not JSON at all: its Go-specific text is replaced.
+func validationMessage(status int, err error) string {
 	var detail *huma.ErrorDetail
 	if !errors.As(err, &detail) {
 		return err.Error()
+	}
+	if status == http.StatusBadRequest && detail.Location == "body" {
+		return "Body bukan JSON yang valid"
+	}
+	message := detail.Message
+	if message == "invalid integer" { // huma has no message variable for it
+		message = validation.MsgExpectedInteger
 	}
 	field := detail.Location
 	for _, prefix := range []string{"body.", "query.", "path.", "header.", "cookie."} {
 		field = strings.TrimPrefix(field, prefix)
 	}
 	if field == "" || field == "body" {
-		return detail.Message
+		return message
 	}
-	return fmt.Sprintf("%s: %s", field, detail.Message)
+	return fmt.Sprintf("%s: %s", field, message)
 }
 
 // attachRequestID is a huma transformer: error bodies carry the request id.

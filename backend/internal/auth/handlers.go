@@ -100,7 +100,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "register", Method: http.MethodPost, Path: "/auth/register", Tags: []string{"auth"},
 		Summary:       "Create an account and start a session",
-		Description:   "Also sets the httpOnly refresh_token cookie and emails a verification link.",
+		Description:   "Also sets the httpOnly refresh_token cookie and emails a verification link.\n\nEdge cases:\n- an email that is taken, also by a soft-deleted account, is 409\n- a password over 72 bytes (not characters) is 400\n- a name of only spaces is 400",
 		DefaultStatus: http.StatusCreated,
 		Middlewares:   limit(ratelimit.Register),
 		Errors:        []int{400, 409, 429},
@@ -115,7 +115,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "login", Method: http.MethodPost, Path: "/auth/login", Tags: []string{"auth"},
 		Summary:     "Log in and start a session",
-		Description: "Also sets the httpOnly refresh_token cookie. Five failed attempts in a row lock the account for 15 minutes.",
+		Description: "Also sets the httpOnly refresh_token cookie.\n\nEdge cases:\n- wrong password, unknown email, deleted account and locked account are the same 401\n- five failed attempts in a row lock the account for 15 minutes (a password reset unlocks it)\n- 5 requests per minute per IP, then 429",
 		Middlewares: limit(ratelimit.Login),
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, in *loginInput) (*sessionOutput, error) {
@@ -129,7 +129,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "refresh", Method: http.MethodPost, Path: "/auth/refresh", Tags: []string{"auth"},
 		Summary:     "Rotate the refresh cookie and get a new access token",
-		Description: "Reusing an already rotated refresh token revokes the whole session family.",
+		Description: "Edge cases:\n- no cookie, an unknown, expired or already rotated token is 401\n- reusing a rotated token after the 10 second grace period revokes the whole session family",
 		Middlewares: limit(ratelimit.Refresh),
 		Errors:      []int{401, 429},
 	}, func(ctx context.Context, in *cookieInput) (*sessionOutput, error) {
@@ -153,7 +153,8 @@ func (h *Handlers) Register(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "logout", Method: http.MethodPost, Path: "/auth/logout", Tags: []string{"auth"},
-		Summary: "Revoke the current session and clear the cookie",
+		Summary:     "Revoke the current session and clear the cookie",
+		Description: "Edge case: without a cookie, or with an unknown one, it is still 200.",
 	}, func(ctx context.Context, in *cookieInput) (*messageOutput, error) {
 		if in.RefreshToken != "" {
 			if err := h.Sessions.Revoke(ctx, in.RefreshToken); err != nil {
@@ -168,7 +169,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "forgotPassword", Method: http.MethodPost, Path: "/auth/password/forgot", Tags: []string{"auth"},
 		Summary:       "Email a password reset link",
-		Description:   "Always 202 with the same message, whether or not the email is registered.",
+		Description:   "Edge cases:\n- always 202 with the same message, whether or not the email is registered\n- 3 requests per minute per IP, then 429",
 		DefaultStatus: http.StatusAccepted,
 		Middlewares:   limit(ratelimit.EmailSending),
 		Errors:        []int{400, 429},
@@ -182,7 +183,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "resetPassword", Method: http.MethodPost, Path: "/auth/password/reset", Tags: []string{"auth"},
 		Summary:     "Set a new password with the emailed token",
-		Description: "Single use. Unlocks the account and signs out every existing session.",
+		Description: "Unlocks the account and signs out every existing session.\n\nEdge cases:\n- a used, expired or unknown token is 400\n- a new password over 72 bytes is 400",
 		Middlewares: limit(ratelimit.TokenRedeem),
 		Errors:      []int{400, 429},
 	}, func(ctx context.Context, in *resetInput) (*messageOutput, error) {
@@ -195,6 +196,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "verifyEmail", Method: http.MethodPost, Path: "/auth/email/verify", Tags: []string{"auth"},
 		Summary:     "Verify the email address with the emailed token",
+		Description: "Edge case: a used, expired or unknown token is 400.",
 		Middlewares: limit(ratelimit.TokenRedeem),
 		Errors:      []int{400, 429},
 	}, func(ctx context.Context, in *struct{ Body VerifyEmailRequest }) (*messageOutput, error) {
@@ -207,6 +209,7 @@ func (h *Handlers) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "resendVerification", Method: http.MethodPost, Path: "/auth/email/verify/resend", Tags: []string{"auth"},
 		Summary:       "Send the verification email again",
+		Description:   "Edge case: an already verified email is 400.",
 		DefaultStatus: http.StatusAccepted,
 		Security:      Security,
 		Middlewares:   append(h.Guard.Authenticated(), h.Limiter.Route(api, ratelimit.EmailSending)),

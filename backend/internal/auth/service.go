@@ -18,8 +18,8 @@ import (
 	"react-golang/internal/platform/metrics"
 )
 
-// BcryptCost is ~250 ms per hash on a modern CPU. Tests lower it.
-var BcryptCost = 12
+// bcryptCost is ~250 ms per hash on a modern CPU.
+const bcryptCost = 12
 
 const (
 	// Failed logins in a row before the account is locked.
@@ -76,7 +76,7 @@ type Service struct {
 }
 
 func NewService(pool *pgxpool.Pool, jwt *JWT, queue *mail.Queue, m *metrics.Metrics, logger *slog.Logger, appURL string) (*Service, error) {
-	dummy, err := bcrypt.GenerateFromPassword([]byte("timing-safe-dummy-password"), BcryptCost)
+	dummy, err := bcrypt.GenerateFromPassword([]byte("timing-safe-dummy-password"), bcryptCost)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSp
 
 // HashPassword hashes with bcrypt. Inputs are limited to 72 bytes by validation.
 func HashPassword(password string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
 		return "", fmt.Errorf("hash password: %w", err)
 	}

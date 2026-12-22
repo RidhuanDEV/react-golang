@@ -11,7 +11,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who deleted, restored or reset what, newest first (ADMIN) */
+        /**
+         * Who deleted, restored or reset what, newest first (ADMIN)
+         * @description Edge cases:
+         *     - an unknown `action`, or a `targetId`/`actorId` that is not a UUID, is 400
+         *     - filters that match nothing are 200 with empty `data`
+         */
         get: operations["listAuditLogs"];
         put?: never;
         post?: never;
@@ -30,7 +35,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify the email address with the emailed token */
+        /**
+         * Verify the email address with the emailed token
+         * @description Edge case: a used, expired or unknown token is 400.
+         */
         post: operations["verifyEmail"];
         delete?: never;
         options?: never;
@@ -47,7 +55,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send the verification email again */
+        /**
+         * Send the verification email again
+         * @description Edge case: an already verified email is 400.
+         */
         post: operations["resendVerification"];
         delete?: never;
         options?: never;
@@ -66,7 +77,12 @@ export interface paths {
         put?: never;
         /**
          * Log in and start a session
-         * @description Also sets the httpOnly refresh_token cookie. Five failed attempts in a row lock the account for 15 minutes.
+         * @description Also sets the httpOnly refresh_token cookie.
+         *
+         *     Edge cases:
+         *     - wrong password, unknown email, deleted account and locked account are the same 401
+         *     - five failed attempts in a row lock the account for 15 minutes (a password reset unlocks it)
+         *     - 5 requests per minute per IP, then 429
          */
         post: operations["login"];
         delete?: never;
@@ -84,7 +100,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the current session and clear the cookie */
+        /**
+         * Revoke the current session and clear the cookie
+         * @description Edge case: without a cookie, or with an unknown one, it is still 200.
+         */
         post: operations["logout"];
         delete?: never;
         options?: never;
@@ -120,7 +139,9 @@ export interface paths {
         put?: never;
         /**
          * Email a password reset link
-         * @description Always 202 with the same message, whether or not the email is registered.
+         * @description Edge cases:
+         *     - always 202 with the same message, whether or not the email is registered
+         *     - 3 requests per minute per IP, then 429
          */
         post: operations["forgotPassword"];
         delete?: never;
@@ -140,7 +161,11 @@ export interface paths {
         put?: never;
         /**
          * Set a new password with the emailed token
-         * @description Single use. Unlocks the account and signs out every existing session.
+         * @description Unlocks the account and signs out every existing session.
+         *
+         *     Edge cases:
+         *     - a used, expired or unknown token is 400
+         *     - a new password over 72 bytes is 400
          */
         post: operations["resetPassword"];
         delete?: never;
@@ -160,7 +185,9 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh cookie and get a new access token
-         * @description Reusing an already rotated refresh token revokes the whole session family.
+         * @description Edge cases:
+         *     - no cookie, an unknown, expired or already rotated token is 401
+         *     - reusing a rotated token after the 10 second grace period revokes the whole session family
          */
         post: operations["refresh"];
         delete?: never;
@@ -181,6 +208,11 @@ export interface paths {
         /**
          * Create an account and start a session
          * @description Also sets the httpOnly refresh_token cookie and emails a verification link.
+         *
+         *     Edge cases:
+         *     - an email that is taken, also by a soft-deleted account, is 409
+         *     - a password over 72 bytes (not characters) is 400
+         *     - a name of only spaces is 400
          */
         post: operations["register"];
         delete?: never;
@@ -199,10 +231,19 @@ export interface paths {
         /**
          * List berita
          * @description Anonymous: published only. With a token: plus own drafts. ADMIN: everything not deleted.
+         *
+         *     Edge cases:
+         *     - an invalid or expired token is 401, not anonymous
+         *     - a page past the end is 200 with empty `data`
          */
         get: operations["listBerita"];
         put?: never;
-        /** Create a berita (author = caller) */
+        /**
+         * Create a berita (author = caller)
+         * @description Edge cases:
+         *     - a title, category or content of only spaces is 400
+         *     - a repeated title gets a numbered slug (`judul-1`); two at the same moment can be 409, retry
+         */
         post: operations["createBerita"];
         delete?: never;
         options?: never;
@@ -234,7 +275,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a berita by slug (same visibility as the list) */
+        /**
+         * Get a berita by slug (same visibility as the list)
+         * @description Edge cases:
+         *     - someone else's draft is 404, so its existence does not leak
+         *     - an invalid or expired token is 401, not anonymous
+         */
         get: operations["getBeritaBySlug"];
         put?: never;
         post?: never;
@@ -251,15 +297,32 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a berita by id (same visibility as the list) */
+        /**
+         * Get a berita by id (same visibility as the list)
+         * @description Edge cases:
+         *     - someone else's draft is 404, so its existence does not leak
+         *     - an id that is not a UUID is 400
+         *     - an invalid or expired token is 401, not anonymous
+         */
         get: operations["getBerita"];
         put?: never;
         post?: never;
-        /** Soft delete a berita (author or ADMIN) */
+        /**
+         * Soft delete a berita (author or ADMIN)
+         * @description Edge cases:
+         *     - someone else's berita is 403
+         *     - deleting it twice is 404
+         */
         delete: operations["deleteBerita"];
         options?: never;
         head?: never;
-        /** Update a berita (author or ADMIN) */
+        /**
+         * Update a berita (author or ADMIN)
+         * @description Edge cases:
+         *     - a field that is omitted or null keeps its value
+         *     - a new title also changes the slug
+         *     - someone else's berita is 403, a deleted one 404
+         */
         patch: operations["updateBerita"];
         trace?: never;
     };
@@ -276,7 +339,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Restore a soft-deleted berita, ADMIN only */
+        /**
+         * Restore a soft-deleted berita, ADMIN only
+         * @description Edge case: a berita that is not deleted is 404.
+         */
         patch: operations["restoreBerita"];
         trace?: never;
     };
@@ -321,7 +387,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List users (active, deleted or all) */
+        /**
+         * List users (active, deleted or all)
+         * @description Edge cases:
+         *     - a page past the end is 200 with empty `data`
+         *     - `limit` over 100 or an unknown `status` is 400
+         */
         get: operations["listUsers"];
         put?: never;
         post?: never;
@@ -343,7 +414,11 @@ export interface paths {
         post?: never;
         /**
          * Soft delete a user and revoke all their sessions
-         * @description Admins cannot delete themselves.
+         * @description Edge cases:
+         *     - your own id is 400 (an admin cannot lock themselves out)
+         *     - an id that is not a UUID is 400
+         *     - an already deleted user is 404
+         *     - the user's access tokens stop working at once (401)
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -364,7 +439,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Restore a soft-deleted user */
+        /**
+         * Restore a soft-deleted user
+         * @description Edge cases:
+         *     - a user that is not deleted is 404
+         *     - revoked sessions stay revoked: the user logs in again
+         */
         patch: operations["restoreUser"];
         trace?: never;
     };
@@ -634,7 +714,127 @@ export interface components {
             token: string;
         };
     };
-    responses: never;
+    responses: {
+        /** @description Invalid input; `message` is a list when several fields are wrong */
+        Error400: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 400,
+                 *       "message": "email: format email tidak valid",
+                 *       "error": "Bad Request",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Missing, invalid or expired credentials */
+        Error401: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 401,
+                 *       "message": "Token tidak valid atau sudah kedaluwarsa",
+                 *       "error": "Unauthorized",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Authenticated but not allowed */
+        Error403: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 403,
+                 *       "message": "Anda tidak memiliki hak akses untuk aksi ini",
+                 *       "error": "Forbidden",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Not found, soft deleted or not visible to the caller */
+        Error404: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 404,
+                 *       "message": "Data tidak ditemukan",
+                 *       "error": "Not Found",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Unique value already taken (soft-deleted rows keep theirs) */
+        Error409: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 409,
+                 *       "message": "Data sudah ada (duplikat)",
+                 *       "error": "Conflict",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Rate limit exceeded; wait `Retry-After` seconds */
+        Error429: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 429,
+                 *       "message": "Terlalu banyak permintaan. Coba lagi beberapa saat lagi.",
+                 *       "error": "Too Many Requests",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Unexpected error; details are only in the server log, under `requestId` */
+        Error500: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "statusCode": 500,
+                 *       "message": "Terjadi kesalahan pada server",
+                 *       "error": "Internal Server Error",
+                 *       "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -668,42 +868,10 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedAuditLogResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            500: components["responses"]["Error500"];
         };
     };
     verifyEmail: {
@@ -729,33 +897,9 @@ export interface operations {
                     "application/json": components["schemas"]["MessageResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     resendVerification: {
@@ -777,42 +921,10 @@ export interface operations {
                     "application/json": components["schemas"]["MessageResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     login: {
@@ -838,42 +950,10 @@ export interface operations {
                     "application/json": components["schemas"]["AuthSuccessResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     logout: {
@@ -927,24 +1007,8 @@ export interface operations {
                     "application/json": components["schemas"]["UserProfileResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            401: components["responses"]["Error401"];
+            500: components["responses"]["Error500"];
         };
     };
     forgotPassword: {
@@ -970,33 +1034,9 @@ export interface operations {
                     "application/json": components["schemas"]["MessageResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     resetPassword: {
@@ -1022,33 +1062,9 @@ export interface operations {
                     "application/json": components["schemas"]["MessageResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     refresh: {
@@ -1073,42 +1089,10 @@ export interface operations {
                     "application/json": components["schemas"]["AuthSuccessResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     register: {
@@ -1134,42 +1118,10 @@ export interface operations {
                     "application/json": components["schemas"]["AuthSuccessResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
         };
     };
     listBerita: {
@@ -1197,33 +1149,9 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedBeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            500: components["responses"]["Error500"];
         };
     };
     createBerita: {
@@ -1248,33 +1176,10 @@ export interface operations {
                     "application/json": components["schemas"]["BeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            409: components["responses"]["Error409"];
+            500: components["responses"]["Error500"];
         };
     };
     listDeletedBerita: {
@@ -1298,42 +1203,10 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedDeletedBeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            500: components["responses"]["Error500"];
         };
     };
     getBeritaBySlug: {
@@ -1356,42 +1229,10 @@ export interface operations {
                     "application/json": components["schemas"]["BeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
         };
     };
     getBerita: {
@@ -1414,42 +1255,10 @@ export interface operations {
                     "application/json": components["schemas"]["BeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
         };
     };
     deleteBerita: {
@@ -1472,51 +1281,11 @@ export interface operations {
                     "application/json": components["schemas"]["BeritaActionMessageResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
         };
     };
     updateBerita: {
@@ -1543,51 +1312,12 @@ export interface operations {
                     "application/json": components["schemas"]["BeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            500: components["responses"]["Error500"];
         };
     };
     restoreBerita: {
@@ -1610,51 +1340,11 @@ export interface operations {
                     "application/json": components["schemas"]["BeritaItemResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
         };
     };
     liveness: {
@@ -1739,42 +1429,10 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedAdminUserResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            500: components["responses"]["Error500"];
         };
     };
     deleteUser: {
@@ -1797,51 +1455,11 @@ export interface operations {
                     "application/json": components["schemas"]["AdminUserResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
         };
     };
     restoreUser: {
@@ -1864,51 +1482,11 @@ export interface operations {
                     "application/json": components["schemas"]["AdminUserResponse"];
                 };
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
         };
     };
 }
