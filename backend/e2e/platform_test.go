@@ -68,3 +68,17 @@ func TestUnknownRoutesUseTheErrorShape(t *testing.T) {
 		t.Fatalf("404 body: %s", r.raw)
 	}
 }
+
+// Text Postgres cannot store (NUL, invalid UTF-8) is bad input: 400, not a
+// logged 500, and a crafted User-Agent header must not break login.
+func TestUnstorableTextIsABadRequest(t *testing.T) {
+	a := newApp(t)
+	r := a.do("POST", "/api/auth/register", map[string]string{"email": uniqueEmail("nul"), "password": password, "name": "a\x00b"})
+	expectStatus(t, r, http.StatusBadRequest)
+	expectStatus(t, a.do("GET", "/api/users?search=a%00b", nil, request{token: a.admin().token}), http.StatusBadRequest)
+
+	s := a.register("ua")
+	r = a.do("POST", "/api/auth/login", map[string]string{"email": s.email, "password": password},
+		request{header: map[string]string{"User-Agent": "agent \xff\xfe"}})
+	expectStatus(t, r, http.StatusOK)
+}

@@ -54,6 +54,14 @@ func IsUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// IsInvalidText reports text Postgres cannot store: a NUL character
+// (\u0000 in JSON, %00 in a query string) or invalid UTF-8. That is bad
+// client input, so it becomes a 400 instead of a logged 500.
+func IsInvalidText(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "22021" || pgErr.Code == "22P05")
+}
+
 // EscapeLike escapes LIKE wildcards so a search for "50%" matches literally.
 func EscapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)

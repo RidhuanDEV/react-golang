@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"react-golang/internal/platform/database"
 	"react-golang/internal/platform/logging"
 )
 
@@ -89,6 +91,9 @@ func toErrorResponse(ctx context.Context, status int, msg string, errs ...error)
 			messages = append(messages, "Data permintaan tidak valid")
 		}
 		return NewError(http.StatusBadRequest, messages...)
+	}
+	if status >= http.StatusInternalServerError && slices.ContainsFunc(errs, database.IsInvalidText) {
+		return NewError(http.StatusBadRequest, "Data mengandung karakter yang tidak valid")
 	}
 	if status >= http.StatusInternalServerError {
 		slog.ErrorContext(ctx, "request failed", "status", status, "msg", msg, "error", errors.Join(errs...))

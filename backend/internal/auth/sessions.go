@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -156,7 +157,8 @@ func (s *Sessions) insert(ctx context.Context, db database.DBTX, userID, familyI
 	client := httpx.ClientFrom(ctx)
 	userAgent := client.UserAgent
 	if len(userAgent) > maxUserAgentLength {
-		userAgent = userAgent[:maxUserAgentLength]
+		// Cutting at a byte offset can split a multi-byte character.
+		userAgent = strings.ToValidUTF8(userAgent[:maxUserAgentLength], "")
 	}
 	token := GenerateOpaqueToken()
 	expiresAt := s.now().Add(s.ttl)

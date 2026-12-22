@@ -53,9 +53,11 @@ func RequestContext(trustProxyHops int) func(http.Handler) http.Handler {
 			}
 			w.Header().Set(RequestIDHeader, id)
 			ctx := logging.WithRequestID(r.Context(), id)
+			// Header bytes are not guaranteed UTF-8; Postgres text columns refuse
+			// invalid UTF-8, so a crafted header must not break login.
 			ctx = context.WithValue(ctx, clientKey{}, Client{
-				IP:        clientIP(r, trustProxyHops),
-				UserAgent: r.UserAgent(),
+				IP:        strings.ToValidUTF8(clientIP(r, trustProxyHops), "\uFFFD"),
+				UserAgent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD"),
 			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

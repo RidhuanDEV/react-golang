@@ -159,7 +159,7 @@ Binary statis tanpa shell; health check container memakai `/api healthcheck`. Mi
 
 ### CI
 
-`.github/workflows/ci.yml`: golangci-lint, `go vet`, `go test -race` (unit + e2e ke Postgres 19 + Redis), cek `openapi.json` dan `api.gen.ts` tidak basi, build image Docker, lint/test/build frontend, dan job `template-init`.
+`.github/workflows/ci.yml`: golangci-lint, `go vet`, govulncheck (CVE di dependency yang benar-benar dipakai), `go test -race` (unit + e2e ke Postgres 19 + Redis), cek `openapi.json` dan `api.gen.ts` tidak basi, build image Docker, lint/test/build frontend, dan job `template-init`.
 
 ---
 
