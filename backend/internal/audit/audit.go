@@ -99,6 +99,7 @@ func Register(api huma.API, pool *pgxpool.Pool, adminOnly huma.Middlewares, secu
 		Method:      "GET",
 		Path:        "/audit-logs",
 		Summary:     "Who deleted, restored or reset what, newest first (ADMIN)",
+		Description: "Edge cases:\n- an unknown `action`, or a `targetId`/`actorId` that is not a UUID, is 400\n- filters that match nothing are 200 with empty `data`",
 		Tags:        []string{"audit"},
 		Security:    security,
 		Middlewares: adminOnly,

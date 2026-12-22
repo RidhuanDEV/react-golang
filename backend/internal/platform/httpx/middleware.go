@@ -244,3 +244,14 @@ func Chain(h http.Handler, middleware ...func(http.Handler) http.Handler) http.H
 	}
 	return h
 }
+
+// LimitBody refuses request bodies over maxBytes: reading past it fails and
+// huma answers 413.
+func LimitBody(maxBytes int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+			next.ServeHTTP(w, r)
+		})
+	}
+}

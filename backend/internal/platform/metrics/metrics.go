@@ -25,7 +25,7 @@ const (
 // UnmatchedRoute labels requests that matched no route (404 scans, bots).
 const UnmatchedRoute = "unmatched"
 
-// Metrics owns a private registry (not the global one), so tests and several
+// Metrics owns a private registry (not the global one), so several
 // app instances in one process never clash on metric names. Labels stay
 // low-cardinality: never ids, emails or raw URLs.
 type Metrics struct {

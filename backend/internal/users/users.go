@@ -68,7 +68,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 		}
 	}
 
-	huma.Register(api, op("listUsers", http.MethodGet, "/users", "List users (active, deleted or all)", 400),
+	listOp := op("listUsers", http.MethodGet, "/users", "List users (active, deleted or all)", 400)
+	listOp.Description = "Edge cases:\n- a page past the end is 200 with empty `data`\n- `limit` over 100 or an unknown `status` is 400"
+	huma.Register(api, listOp,
 		func(ctx context.Context, in *listInput) (*listOutput, error) {
 			page, err := svc.List(ctx, in)
 			if err != nil {
@@ -78,7 +80,7 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 		})
 
 	deleteOp := op("deleteUser", http.MethodDelete, "/users/{id}", "Soft delete a user and revoke all their sessions", 400, 404)
-	deleteOp.Description = "Admins cannot delete themselves."
+	deleteOp.Description = "Edge cases:\n- your own id is 400 (an admin cannot lock themselves out)\n- an id that is not a UUID is 400\n- an already deleted user is 404\n- the user's access tokens stop working at once (401)"
 	huma.Register(api, deleteOp, func(ctx context.Context, in *idInput) (*userOutput, error) {
 		actor, _ := auth.UserFrom(ctx)
 		u, err := svc.SoftDelete(ctx, in.ID, actor)
@@ -88,7 +90,9 @@ func Register(api huma.API, svc *Service, guard *auth.Guard) {
 		return &userOutput{Body: u}, nil
 	})
 
-	huma.Register(api, op("restoreUser", http.MethodPatch, "/users/{id}/restore", "Restore a soft-deleted user", 404),
+	restoreOp := op("restoreUser", http.MethodPatch, "/users/{id}/restore", "Restore a soft-deleted user", 400, 404)
+	restoreOp.Description = "Edge cases:\n- a user that is not deleted is 404\n- revoked sessions stay revoked: the user logs in again"
+	huma.Register(api, restoreOp,
 		func(ctx context.Context, in *idInput) (*userOutput, error) {
 			actor, _ := auth.UserFrom(ctx)
 			u, err := svc.Restore(ctx, in.ID, actor)

@@ -7,7 +7,8 @@ const MaxLimit = 100
 
 // Params are the page/limit query parameters. Embed them in an input struct.
 type Params struct {
-	Page  int `query:"page" minimum:"1" default:"1"`
+	// Bounded so that Offset cannot overflow.
+	Page  int `query:"page" minimum:"1" maximum:"100000" default:"1"`
 	Limit int `query:"limit" minimum:"1" maximum:"100" default:"10"`
 }
 

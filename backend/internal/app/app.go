@@ -36,6 +36,13 @@ const (
 	Version = "1.0.0"
 )
 
+// Description opens the API docs: everything needed to call any endpoint.
+const Description = `Every error body is ` + "`{ statusCode, message, error, requestId }`" + `; ` + "`message`" + ` is Bahasa Indonesia and shown to users.
+
+**Try it on localhost:** run the seed, log in with ` + "`POST /api/auth/login`" + ` (` + "`admin@example.com`" + ` / ` + "`Password123!`" + `, ADMIN) and send ` + "`Authorization: Bearer <accessToken>`" + `. ` + "`POST /api/auth/register`" + ` gives a USER. The refresh token only travels as an httpOnly cookie.
+
+**Any route can also answer:** 400 for text with a NUL character or invalid UTF-8, 413 for a body over 256 KB, 415 when the body is not ` + "`application/json`" + `, 429 (` + "`Retry-After`" + ` header) over the global per-IP limit, 500 for an unexpected error. An unknown path or method is a 404.`
+
 // App is a configured instance. Build it with New, start it with Run.
 type App struct {
 	Config    config.Config
@@ -104,13 +111,14 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, redisClient
 		httpx.SecurityHeaders,
 		httpx.CORS(cfg.CORSOrigins),
 		a.Lifecycle.CloseWhenDraining,
+		httpx.LimitBody(httpx.MaxBodyBytes),
 		limiter.Global(ratelimit.Rule{Name: "global", Limit: cfg.RateLimitMax, Window: cfg.RateLimitWindow}),
 	)
 	return a, nil
 }
 
 func registerRoutes(mux *http.ServeMux, cfg config.Config, a *App, queue *mail.Queue, limiter *ratelimit.Limiter) (huma.API, error) {
-	api := httpx.NewAPI(mux, Title, Version, cfg.DocsEnabled)
+	api := httpx.NewAPI(mux, Title, Version, Description, cfg.DocsEnabled)
 	group := httpx.Group(api)
 
 	jwt := auth.NewJWT(cfg.JWTSecret, cfg.AccessTokenTTL)

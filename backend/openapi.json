@@ -1,5 +1,119 @@
 {
   "components": {
+    "responses": {
+      "Error400": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 400,
+              "message": "email: format email tidak valid",
+              "error": "Bad Request",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Invalid input; `message` is a list when several fields are wrong"
+      },
+      "Error401": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 401,
+              "message": "Token tidak valid atau sudah kedaluwarsa",
+              "error": "Unauthorized",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Missing, invalid or expired credentials"
+      },
+      "Error403": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 403,
+              "message": "Anda tidak memiliki hak akses untuk aksi ini",
+              "error": "Forbidden",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Authenticated but not allowed"
+      },
+      "Error404": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 404,
+              "message": "Data tidak ditemukan",
+              "error": "Not Found",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Not found, soft deleted or not visible to the caller"
+      },
+      "Error409": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 409,
+              "message": "Data sudah ada (duplikat)",
+              "error": "Conflict",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Unique value already taken (soft-deleted rows keep theirs)"
+      },
+      "Error429": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 429,
+              "message": "Terlalu banyak permintaan. Coba lagi beberapa saat lagi.",
+              "error": "Too Many Requests",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Rate limit exceeded; wait `Retry-After` seconds"
+      },
+      "Error500": {
+        "content": {
+          "application/json": {
+            "example": {
+              "statusCode": 500,
+              "message": "Terjadi kesalahan pada server",
+              "error": "Internal Server Error",
+              "requestId": "0193f0c2-4e9b-7d4c-8f53-1b7f3c2d9e10"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description": "Unexpected error; details are only in the server log, under `requestId`"
+      }
+    },
     "schemas": {
       "AdminUserResponse": {
         "additionalProperties": false,
@@ -819,6 +933,7 @@
     }
   },
   "info": {
+    "description": "Every error body is `{ statusCode, message, error, requestId }`; `message` is Bahasa Indonesia and shown to users.\n\n**Try it on localhost:** run the seed, log in with `POST /api/auth/login` (`admin@example.com` / `Password123!`, ADMIN) and send `Authorization: Bearer \u003caccessToken\u003e`. `POST /api/auth/register` gives a USER. The refresh token only travels as an httpOnly cookie.\n\n**Any route can also answer:** 400 for text with a NUL character or invalid UTF-8, 413 for a body over 256 KB, 415 when the body is not `application/json`, 429 (`Retry-After` header) over the global per-IP limit, 500 for an unexpected error. An unknown path or method is a 404.",
     "title": "React Golang API",
     "version": "1.0.0"
   },
@@ -826,6 +941,7 @@
   "paths": {
     "/api/audit-logs": {
       "get": {
+        "description": "Edge cases:\n- an unknown `action`, or a `targetId`/`actorId` that is not a UUID, is 400\n- filters that match nothing are 200 with empty `data`",
         "operationId": "listAuditLogs",
         "parameters": [
           {
@@ -835,6 +951,7 @@
             "schema": {
               "default": 1,
               "format": "int64",
+              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -901,44 +1018,16 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -954,6 +1043,7 @@
     },
     "/api/auth/email/verify": {
       "post": {
+        "description": "Edge case: a used, expired or unknown token is 400.",
         "operationId": "verifyEmail",
         "requestBody": {
           "content": {
@@ -984,34 +1074,13 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "summary": "Verify the email address with the emailed token",
@@ -1022,6 +1091,7 @@
     },
     "/api/auth/email/verify/resend": {
       "post": {
+        "description": "Edge case: an already verified email is 400.",
         "operationId": "resendVerification",
         "responses": {
           "202": {
@@ -1042,44 +1112,16 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -1095,7 +1137,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "description": "Also sets the httpOnly refresh_token cookie. Five failed attempts in a row lock the account for 15 minutes.",
+        "description": "Also sets the httpOnly refresh_token cookie.\n\nEdge cases:\n- wrong password, unknown email, deleted account and locked account are the same 401\n- five failed attempts in a row lock the account for 15 minutes (a password reset unlocks it)\n- 5 requests per minute per IP, then 429",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -1127,44 +1169,16 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "summary": "Log in and start a session",
@@ -1175,6 +1189,7 @@
     },
     "/api/auth/logout": {
       "post": {
+        "description": "Edge case: without a cookie, or with an unknown one, it is still 200.",
         "operationId": "logout",
         "parameters": [
           {
@@ -1237,24 +1252,10 @@
             "description": "OK"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -1270,7 +1271,7 @@
     },
     "/api/auth/password/forgot": {
       "post": {
-        "description": "Always 202 with the same message, whether or not the email is registered.",
+        "description": "Edge cases:\n- always 202 with the same message, whether or not the email is registered\n- 3 requests per minute per IP, then 429",
         "operationId": "forgotPassword",
         "requestBody": {
           "content": {
@@ -1301,34 +1302,13 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "summary": "Email a password reset link",
@@ -1339,7 +1319,7 @@
     },
     "/api/auth/password/reset": {
       "post": {
-        "description": "Single use. Unlocks the account and signs out every existing session.",
+        "description": "Unlocks the account and signs out every existing session.\n\nEdge cases:\n- a used, expired or unknown token is 400\n- a new password over 72 bytes is 400",
         "operationId": "resetPassword",
         "requestBody": {
           "content": {
@@ -1370,34 +1350,13 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "summary": "Set a new password with the emailed token",
@@ -1408,7 +1367,7 @@
     },
     "/api/auth/refresh": {
       "post": {
-        "description": "Reusing an already rotated refresh token revokes the whole session family.",
+        "description": "Edge cases:\n- no cookie, an unknown, expired or already rotated token is 401\n- reusing a rotated token after the 10 second grace period revokes the whole session family",
         "operationId": "refresh",
         "parameters": [
           {
@@ -1441,44 +1400,16 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "summary": "Rotate the refresh cookie and get a new access token",
@@ -1489,7 +1420,7 @@
     },
     "/api/auth/register": {
       "post": {
-        "description": "Also sets the httpOnly refresh_token cookie and emails a verification link.",
+        "description": "Also sets the httpOnly refresh_token cookie and emails a verification link.\n\nEdge cases:\n- an email that is taken, also by a soft-deleted account, is 409\n- a password over 72 bytes (not characters) is 400\n- a name of only spaces is 400",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -1521,44 +1452,16 @@
             }
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
+            "$ref": "#/components/responses/Error409"
           },
           "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "summary": "Create an account and start a session",
@@ -1569,7 +1472,7 @@
     },
     "/api/berita": {
       "get": {
-        "description": "Anonymous: published only. With a token: plus own drafts. ADMIN: everything not deleted.",
+        "description": "Anonymous: published only. With a token: plus own drafts. ADMIN: everything not deleted.\n\nEdge cases:\n- an invalid or expired token is 401, not anonymous\n- a page past the end is 200 with empty `data`",
         "operationId": "listBerita",
         "parameters": [
           {
@@ -1579,6 +1482,7 @@
             "schema": {
               "default": 1,
               "format": "int64",
+              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -1643,34 +1547,13 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -1685,6 +1568,7 @@
         ]
       },
       "post": {
+        "description": "Edge cases:\n- a title, category or content of only spaces is 400\n- a repeated title gets a numbered slug (`judul-1`); two at the same moment can be 409, retry",
         "operationId": "createBerita",
         "requestBody": {
           "content": {
@@ -1708,34 +1592,16 @@
             "description": "Created"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -1760,6 +1626,7 @@
             "schema": {
               "default": 1,
               "format": "int64",
+              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -1789,44 +1656,16 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -1842,6 +1681,7 @@
     },
     "/api/berita/slug/{slug}": {
       "get": {
+        "description": "Edge cases:\n- someone else's draft is 404, so its existence does not leak\n- an invalid or expired token is 401, not anonymous",
         "operationId": "getBeritaBySlug",
         "parameters": [
           {
@@ -1866,44 +1706,16 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -1920,6 +1732,7 @@
     },
     "/api/berita/{id}": {
       "delete": {
+        "description": "Edge cases:\n- someone else's berita is 403\n- deleting it twice is 404",
         "operationId": "deleteBerita",
         "parameters": [
           {
@@ -1944,54 +1757,19 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -2005,6 +1783,7 @@
         ]
       },
       "get": {
+        "description": "Edge cases:\n- someone else's draft is 404, so its existence does not leak\n- an id that is not a UUID is 400\n- an invalid or expired token is 401, not anonymous",
         "operationId": "getBerita",
         "parameters": [
           {
@@ -2029,44 +1808,16 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -2081,6 +1832,7 @@
         ]
       },
       "patch": {
+        "description": "Edge cases:\n- a field that is omitted or null keeps its value\n- a new title also changes the slug\n- someone else's berita is 403, a deleted one 404",
         "operationId": "updateBerita",
         "parameters": [
           {
@@ -2115,54 +1867,22 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -2178,6 +1898,7 @@
     },
     "/api/berita/{id}/restore": {
       "patch": {
+        "description": "Edge case: a berita that is not deleted is 404.",
         "operationId": "restoreBerita",
         "parameters": [
           {
@@ -2202,54 +1923,19 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -2327,6 +2013,7 @@
     },
     "/api/users": {
       "get": {
+        "description": "Edge cases:\n- a page past the end is 200 with empty `data`\n- `limit` over 100 or an unknown `status` is 400",
         "operationId": "listUsers",
         "parameters": [
           {
@@ -2336,6 +2023,7 @@
             "schema": {
               "default": 1,
               "format": "int64",
+              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -2390,44 +2078,16 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -2443,7 +2103,7 @@
     },
     "/api/users/{id}": {
       "delete": {
-        "description": "Admins cannot delete themselves.",
+        "description": "Edge cases:\n- your own id is 400 (an admin cannot lock themselves out)\n- an id that is not a UUID is 400\n- an already deleted user is 404\n- the user's access tokens stop working at once (401)",
         "operationId": "deleteUser",
         "parameters": [
           {
@@ -2468,54 +2128,19 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
@@ -2531,6 +2156,7 @@
     },
     "/api/users/{id}/restore": {
       "patch": {
+        "description": "Edge cases:\n- a user that is not deleted is 404\n- revoked sessions stay revoked: the user logs in again",
         "operationId": "restoreUser",
         "parameters": [
           {
@@ -2555,54 +2181,19 @@
             "description": "OK"
           },
           "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
+            "$ref": "#/components/responses/Error500"
           }
         },
         "security": [
