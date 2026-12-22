@@ -20,7 +20,11 @@ server {
     }
 
     location /api/ {
-        proxy_pass ${API_UPSTREAM};
+        # A variable makes nginx look the name up again (every 5s) instead of
+        # once at start: a recreated API container gets a new IP address.
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=5s;
+        set $api_upstream ${API_UPSTREAM};
+        proxy_pass $api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
