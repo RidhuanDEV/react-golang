@@ -128,7 +128,7 @@ services:
   # Dashboards on http://localhost:3001 (admin / GRAFANA_ADMIN_PASSWORD).
   grafana:
     profiles: [full]
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     depends_on:
       - prometheus
     environment:
